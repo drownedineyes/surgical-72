@@ -1,3 +1,39 @@
-<!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111b26"><title>SURGICAL / 72 — Хирургия</title><meta name="description" content="Трёхдневная подготовка к тестам по хирургии"><link rel="stylesheet" href="style.css"></head>
-<body><div class="shell"><header><button class="brand" data-action="home" aria-label="Главная"><span class="logo">+</span><span>SURGICAL <i>/ 72</i><small>ХИРУРГИЯ · ЕМТИХАН</small></span></button><span class="save" id="save-status">● Сохранено</span></header><main id="app"></main><nav id="nav" aria-label="Навигация"></nav></div><script src="data.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#faf9f6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>SURGICAL / 72 — Хирургия</title>
+    <meta
+      name="description"
+      content="Карточки, тесты и экзамены по хирургии на казахском языке"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="assets/180.png" />
+    <link rel="icon" href="assets/192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header></header>
+    <div role="alert" id="warning"></div>
+    <main>
+      <p role="status">Загрузка вопросов…</p>
+      <noscript>Включите JavaScript для работы тренажёра.</noscript>
+    </main>
+    <dialog></dialog>
+    <script>
+      setTimeout(() => {
+        if (!document.querySelector("header").children.length)
+          document.querySelector("main").innerHTML =
+            '<p>Не удалось загрузить тренажёр. Проверьте подключение и обновите страницу.</p><button onclick="location.reload()">Повторить</button>';
+      }, 7000);
+    </script>
+    <script src="data.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

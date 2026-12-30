@@ -1,63 +1,266 @@
-'use strict';
-const Q=window.QUESTIONS, valid=Q.filter(q=>q.keys.length===1), byId=new Map(Q.map(q=>[q.id,q]));
-const KEY='surgical72-v1', blank=()=>({version:1,records:{},session:null,exams:[]});
-let st=blank(),page='home',filter='all',query='',storageOK=true;
-try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.version===1&&v.records&&Array.isArray(v.exams))st=v}catch{}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(st));storageOK=true}catch{storageOK=false}document.getElementById('save-status').textContent=storageOK?'● Сохранено':'Не сохранено'}
-const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const app=document.getElementById('app'),nav=document.getElementById('nav');
-const rec=id=>st.records[id]||{seen:false,attempts:0,correct:0,wrong:0,mastered:false,error:false};
-function update(id,patch){st.records[id]={...rec(id),...patch};save()}
-const seen=()=>Q.filter(q=>rec(q.id).seen||rec(q.id).attempts>0).length;
-const mastered=()=>valid.filter(q=>rec(q.id).mastered).length;
-const mistakes=()=>valid.filter(q=>rec(q.id).error).map(q=>q.id);
-const pct=(a,b)=>b?Math.round(a/b*100):0;
-const bars=(a,b)=>'<div class="meter"><span style="width:'+pct(a,b)+'%"></span></div>';
-const btn=(label,action,klass='btn full',disabled=false)=>'<button class="'+klass+'" data-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
-const icon=(key)=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+({home:'<path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z"/>',learn:'<path d="M3 5h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H3z M13 8a3 3 0 0 1 3-3h5v13h-5a3 3 0 0 0-3 3"/>',test:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m8 8 2 2 5-5M8 15h8M8 18h5"/>',errors:'<path d="M20 11a8 8 0 1 1-3-6M20 3v7h-7M12 8v5m0 3h.01"/>',bank:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'}[key])+'</svg>';
-const days=[[1,130],[131,260],[261,319]];
-function range(a,b,keyed=false){return (keyed?valid:Q).filter(q=>q.id>=a&&q.id<=b).map(q=>q.id)}
-function shuffled(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function start(mode,ids){if(!ids.length){go(mode==='errors'?'errors':'home');return}if(st.session&&st.session.pos<st.session.ids.length&&!confirm('Начать новую сессию? Текущая незавершённая сессия будет заменена, но прогресс сохранится.'))return;st.session={mode,ids,pos:0,selected:null,reveal:false,answers:[],orders:mode==='exam'?Object.fromEntries(ids.map(id=>[id,shuffled(byId.get(id).options.map((_,i)=>i))])):{}};save();go('quiz')}
-function go(p){page=p;render();window.scrollTo(0,0)}
-function renderNav(){nav.className='nav';nav.innerHTML=[['home','Главная'],['learn','Учить'],['test','Тест'],['errors','Ошибки'],['bank','База']].map(([key,label])=>'<button data-action="'+key+'" class="'+(page===key?'active':'')+'">'+icon(key)+label+'</button>').join('')}
-function home(){const s=st.session;return '<section class="hero"><div class="eyebrow">ПОДГОТОВКА ЗА 3 ДНЯ</div><h1>Хирургия<br>Без паники.</h1><div class="line"><div><div class="big">'+seen()+' <span style="font-size:18px;color:#a5cec0">/ '+Q.length+'</span></div><div class="sub">Вопросов пройдено</div></div><div style="font-size:30px;font-weight:800;color:var(--teal)">'+pct(seen(),Q.length)+'%</div></div>'+bars(seen(),Q.length)+'<div class="spacer"></div>'+btn(s&&s.pos<s.ids.length?'Продолжить сессию':'Начать заучивание',s&&s.pos<s.ids.length?'resume':'learnall')+'</section><div class="stats"><div class="stat"><strong>'+mastered()+'</strong><span class="sub">Усвоено</span></div><div class="stat"><strong style="color:var(--amber)">'+mistakes().length+'</strong><span class="sub">Ошибки</span></div><div class="stat"><strong>'+valid.length+'</strong><span class="sub">С ключами</span></div></div><h2 class="section">Режимы</h2><div class="grid">'+tile('◫','Заучивание','Карточки с ответами','learn')+tile('✓','Тестирование','Выбор вариантов','test')+tile('↻','Работа над ошибками',mistakes().length+' на повторение','errors')+tile('⌁','Случайный экзамен','50 вопросов без подсказок','exam')+'</div><h2 class="section">План на три дня</h2><p class="sub">Дни 1–2: новые карточки и тесты. День 3: остаток и общий экзамен.</p><div class="days" style="margin-top:12px">'+days.map(([a,b],i)=>{let n=range(a,b).filter(id=>rec(id).seen||rec(id).attempts).length;return '<button class="day" data-action="day'+i+'"><span class="num">'+(i+1)+'</span><span class="body"><strong>День '+(i+1)+'</strong><span class="sub" style="display:block">Вопросы '+a+'–'+b+'</span>'+bars(n,b-a+1)+'</span><span class="count">'+n+'/'+(b-a+1)+'</span></button>'}).join('')+'</div><div class="panel"><div class="line"><h3>Данные исходника</h3><button class="pill" data-action="audit">Проверка</button></div><p class="sub" style="margin-top:8px">319 карточек · 317 с отмеченным ключом · 2 без ключа. Нумерация здесь — порядок в документе, не номера Word.</p></div>'}
-function tile(sym,title,desc,action){return '<button class="tile" data-action="'+action+'"><span class="symbol">'+sym+'</span><strong>'+title+'</strong><p>'+desc+'</p></button>'}
-function modeView(mode){let learn=mode==='learn';return '<div class="eyebrow">'+(learn?'КАРТОЧКИ':'ПРАКТИКА')+'</div><h1>'+(learn?'Заучивание':'Тестирование')+'</h1><p>'+(learn?'Сначала вспомни ответ, затем открой ключ из документа.':'Выбери вариант — результат будет показан сразу. Вопросы без ключа исключены.')+'</p><div class="panel">'+btn(learn?'Все 319 карточек':'Все 317 вопросов',learn?'learnall':'testall')+'<div class="spacer"></div>'+btn('Только ещё не пройденные',learn?'learnnew':'testnew','btn secondary full')+'</div><h2 class="section">По дням</h2><div class="days">'+days.map(([a,b],i)=>'<button class="day" data-action="'+mode+'day'+i+'"><span class="num">'+(i+1)+'</span><span class="body"><strong>День '+(i+1)+'</strong><span class="sub" style="display:block">'+range(a,b,!learn).length+' вопросов</span></span><span class="count">'+a+'–'+b+'</span></button>').join('')+'</div>'+(!learn?'<div class="panel"><h3>Случайный экзамен</h3><p class="sub">Результат и разбор после последнего вопроса.</p><div class="spacer"></div>'+btn('Начать 50 вопросов','exam')+'</div>':'')}
-function errorsView(){const ids=mistakes();return '<div class="eyebrow">АКТИВНОЕ ПОВТОРЕНИЕ</div><h1>Ошибки <span style="color:var(--amber)">'+ids.length+'</span></h1><p>Вопрос остаётся здесь, пока ты не ответишь на него правильно.</p>'+(ids.length?'<div class="spacer"></div>'+btn('Повторить ошибки','review')+ids.map(id=>item(byId.get(id))).join(''):'<div class="panel empty"><div class="big">✓</div><h3>Активных ошибок нет</h3><p>Начни тестирование, чтобы найти слабые места.</p><div class="spacer"></div>'+btn('К тестированию','test')+'</div>')}
-function item(q){return '<button class="list-item" data-action="card:'+q.id+'"><strong>№'+q.id+' · '+E(q.q)+'</strong><small>'+(q.keys.length?'Ключ отмечен':'Нет ключа')+(q.flag?' · Требует сверки':'')+(q.related?' · Похожие: '+q.related.join(', '):'')+'</small></button>'}
-function bank(){let arr=Q.filter(q=>(filter==='all'||filter==='flag'&&q.flag||filter==='dup'&&q.related||filter==='missing'&&!q.keys.length)&&(!query||(''+q.id+' '+q.q+' '+q.options.join(' ')).toLowerCase().includes(query.toLowerCase())));return '<div class="eyebrow">ИСХОДНЫЙ ДОКУМЕНТ</div><h1>База вопросов</h1><input id="search" type="search" placeholder="Найти вопрос или ответ" value="'+E(query)+'" autocomplete="off"><div class="filters">'+[['all','Все'],['flag','На сверку'],['dup','Похожие'],['missing','Без ключа']].map(([k,t])=>'<button data-action="filter:'+k+'" class="'+(filter===k?'active':'')+'">'+t+'</button>').join('')+'</div><p class="sub" id="bank-count">'+arr.length+' из '+Q.length+'</p><div id="bank-list">'+arr.map(item).join('')+'</div>'}
-function flag(q){return q.flag?'<div class="banner"><strong>⚠ Требует сверки</strong><p>'+E(q.flag)+'</p>'+(q.source?'<a href="'+E(q.source)+'" target="_blank" rel="noopener">Источник рекомендации</a>':'')+'</div>':''}
-function quiz(){const s=st.session;if(!s)return home();if(s.pos>=s.ids.length)return result(s);let q=byId.get(s.ids[s.pos]),learn=s.mode==='learn',exam=s.mode==='exam';const title={learn:'Заучивание',test:'Тестирование',errors:'Работа над ошибками',exam:'Экзамен',card:'Карточка'}[s.mode]||'Заучивание';const card=s.mode==='card';const flash=learn||card;
-let head='<div class="quiztop">'+btn('← Выйти','home','back')+'<span class="pill">'+title+'</span><span class="sub">'+(s.pos+1)+' / '+s.ids.length+'</span></div>'+bars(s.pos,s.ids.length)+'<div class="line" style="margin-top:17px"><span class="eyebrow">ВОПРОС №'+q.id+'</span>'+(q.flag?'<span class="pill warn">На сверку</span>':'')+'</div><h2 class="question">'+E(q.q)+'</h2>';
-if(flash){return head+'<div class="flash">'+(s.reveal||card?(q.keys.length?'<div class="sub">КЛЮЧ ИЗ ФАЙЛА</div><div class="answer">'+E(q.options[q.keys[0]])+'</div>':'<div class="banner">В исходнике нет звёздочки. Правильный вариант неизвестен.</div>')+'<details '+(card?'open':'')+'><summary>Все варианты</summary><div class="options" style="margin-top:10px">'+q.options.map((o,i)=>'<div class="option '+(q.keys.includes(i)?'correct':'')+'"><span class="letter">'+String.fromCharCode(65+i)+'</span>'+E(o)+'</div>').join('')+'</div></details>'+flag(q):'<p>Вспомни правильный ответ, прежде чем открыть карточку.</p><div class="spacer"></div>'+btn('Показать ответ','reveal'))+'</div>'+(s.reveal||card?'<div class="actions">'+btn('Повторить ещё','again','btn secondary')+btn('Дальше','known')+'</div>':'')+(q.related?'<p class="sub" style="margin-top:12px">Похожие вопросы: '+q.related.join(', ')+'</p>':'')+(s.pos>0?'<div class="spacer"></div>'+btn('Предыдущий','previous','btn ghost full'):'')}
-let order=s.orders[q.id]||q.options.map((_,i)=>i),sel=s.selected,answered=sel!==null;
-return head+'<div class="options">'+order.map((i,j)=>{let cls=answered?(exam?(sel===i?'selected':''):(q.keys.includes(i)?'correct':sel===i?'wrong':'')):'';return '<button class="option '+cls+'" data-action="answer:'+i+'" '+(answered?'disabled':'')+'><span class="letter">'+String.fromCharCode(65+j)+'</span><span>'+E(q.options[i])+'</span></button>'}).join('')+'</div>'+(!exam&&answered?'<div class="feedback '+(q.keys.includes(sel)?'':'bad')+'">'+(q.keys.includes(sel)?'✓ Верно по ключу':'× Ошибка по ключу')+'</div>'+flag(q):!exam&&q.flag?'<p class="sub" style="margin-top:12px">Ответ из учебного файла, не клиническая рекомендация.</p>':'')+'<div class="spacer"></div>'+btn(s.pos===s.ids.length-1?'Завершить':'Следующий вопрос','next','btn full',!answered)}
-function result(s){let checked=s.answers.filter(a=>typeof a.correct==='boolean'),right=checked.filter(a=>a.correct).length;return '<div class="panel empty"><div class="eyebrow">СЕССИЯ ЗАВЕРШЕНА</div><div class="result">'+(checked.length?pct(right,checked.length)+'%':'✓')+'</div><h2>'+(checked.length?right+' из '+checked.length+' верно':'Карточки просмотрены')+'</h2><p>Текущий прогресс сохранён.</p><div class="spacer"></div>'+btn('На главную','home')+'<div class="spacer"></div>'+btn('Работа над ошибками','errors','btn secondary full')+'</div>'+(checked.length?'<h2 class="section">Разбор</h2>'+checked.map(a=>{let q=byId.get(a.id);return '<div class="panel"><strong class="'+(a.correct?'':'danger')+'">'+(a.correct?'✓':'×')+' №'+q.id+' · '+E(q.q)+'</strong><p class="sub">Твой ответ: '+E(q.options[a.selected])+'</p><p style="color:var(--teal)">Ключ: '+E(q.options[q.keys[0]])+'</p>'+flag(q)+'</div>'}).join(''):'')}
-function audit(){const dup=Q.filter(q=>q.related),flags=Q.filter(q=>q.flag),groups=new Set(dup.map(q=>[q.id,...q.related].sort((a,b)=>a-b).join(',')));return '<div class="eyebrow">АУДИТ ИСХОДНИКА</div><h1>Качество базы</h1><div class="stats"><div class="stat"><strong>319</strong><span class="sub">Карточек</span></div><div class="stat"><strong>317</strong><span class="sub">С ключом</span></div><div class="stat"><strong>2</strong><span class="sub">Без ключа</span></div></div><div class="panel"><h3>Нумерация</h3><p>В названии файла указано 350. Фактически извлечено 319 блоков вопросов; 318 содержат 5 вариантов, один — 6. Номера в тренажёре идут по порядку документа, а не по исходной авто-нумерации Word.</p></div><div class="panel"><h3>Похожие формулировки</h3><p>'+groups.size+' групп, '+dup.length+' карточек. Сходство выявлено по нормализованному тексту и при выборочном смысловом сравнении. Вопросы сохранены, поскольку формулировки и варианты могут отличаться.</p><div class="spacer"></div>'+btn('Показать похожие','showdup','btn secondary full')+'</div><div class="panel"><h3>Требует сверки: '+flags.length+'</h3><p>Предварительная проверка: явно спорные, устаревшие, неполные и неоднозначные ключи, отсутствующие отметки, повторяющиеся варианты. Не полный клинический аудит. Звёздочки оставлены как в документе; не используй банк как самостоятельное руководство по лечению.</p><div class="spacer"></div>'+btn('Показать пометки','showflag','btn secondary full')+'</div><div class="panel"><h3>Хранение прогресса</h3><p>Данные сохраняются на этом устройстве в браузере. При очистке данных сайта прогресс исчезнет.</p><div class="spacer"></div>'+btn('Экспорт прогресса','export','btn secondary full')+'<div class="spacer"></div><label class="sub">Импорт резервной копии<input type="file" id="import" accept=".json,application/json"></label><div class="spacer"></div>'+btn('Сбросить прогресс','reset','btn ghost full')+'</div>'}
-function render(){renderNav();app.innerHTML=page==='home'?home():page==='learn'||page==='test'?modeView(page):page==='errors'?errorsView():page==='bank'?bank():page==='quiz'?quiz():audit();save()}
-function advance(){const s=st.session;s.pos++;s.selected=null;s.reveal=false;if(s.pos===s.ids.length&&s.mode==='exam'){st.exams.push({date:new Date().toISOString(),right:s.answers.filter(a=>a.correct).length,total:s.answers.length})}save();render();window.scrollTo(0,0)}
-document.addEventListener('click',e=>{let a=e.target.closest('[data-action]')?.dataset.action;if(!a)return;
-if(['home','learn','test','errors','bank','audit'].includes(a))return go(a);
-if(a==='resume')return go('quiz');
-if(a==='learnall')return start('learn',Q.map(q=>q.id));
-if(a==='testall')return start('test',valid.map(q=>q.id));
-if(a==='learnnew'||a==='testnew'){let is=a==='learnnew',ids=(is?Q:valid).filter(q=>!rec(q.id).seen&&!rec(q.id).attempts).map(q=>q.id);if(!ids.length)return alert('Все вопросы уже пройдены.');return start(is?'learn':'test',ids)}
-if(a==='exam')return start('exam',shuffled(valid.map(q=>q.id)).slice(0,50));
-if(a==='review')return start('errors',mistakes());
-if(/^(learn|test)?day\d$/.test(a)){let m=a.startsWith('test')?'test':'learn',[x,y]=days[Number(a.slice(-1))];return start(m,range(x,y,m==='test'))}
-if(a.startsWith('card:'))return start('learn',[Number(a.split(':')[1])]);
-if(a.startsWith('filter:')){filter=a.split(':')[1];return render()}
-if(a==='showdup'||a==='showflag'){filter=a==='showdup'?'dup':'flag';query='';return go('bank')}
-if(a==='export'){let b=new Blob([JSON.stringify(st,null,2)],{type:'application/json'}),url=URL.createObjectURL(b),link=document.createElement('a');link.href=url;link.download='surgical72-progress.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return}
-if(a==='reset'){if(confirm('Удалить весь прогресс на этом устройстве?')){st=blank();save();go('home')}return}
-const s=st.session;if(!s||s.pos>=s.ids.length)return;let id=s.ids[s.pos],q=byId.get(id),r=rec(id);
-if(a==='reveal'){s.reveal=true;update(id,{seen:true});return render()}
-if(a==='previous'&&s.pos>0){s.pos--;s.reveal=false;s.selected=null;save();return render()}
-if(a==='known'||a==='again'){if(!s.reveal)return;update(id,{seen:true,...(q.keys.length?{mastered:a==='known',error:a==='again'}:{})});return advance()}
-if(a.startsWith('answer:')&&s.selected===null){let sel=Number(a.split(':')[1]);if(!q.options[sel])return;let correct=q.keys.includes(sel);s.selected=sel;s.answers.push({id,selected:sel,correct});update(id,{seen:true,attempts:r.attempts+1,correct:r.correct+(correct?1:0),wrong:r.wrong+(correct?0:1),mastered:correct,error:!correct});return render()}
-if(a==='next'&&s.selected!==null)return advance();
+import * as model from "./model.js";
+import {
+  state,
+  all,
+  keyed,
+  blocks,
+  question,
+  active,
+  save,
+  start,
+  status,
+  priority,
+  due,
+  profiles,
+} from "./model.js";
+import * as views from "./views.js";
+import { ui, button } from "./views.js";
+import { icon } from "./icons.js";
+const $ = (s) => document.querySelector(s),
+  main = $("main"),
+  dialog = $("dialog");
+let page = "home",
+  offline = "Офлайн-режим недоступен.";
+if ("serviceWorker" in navigator) {
+  offline = "Подготовка к работе без сети…";
+  navigator.serviceWorker
+    .register("./sw.js")
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => setStatus("Приложение готово к работе без сети."))
+    .catch(() =>
+      setStatus("Не удалось сохранить приложение для работы без сети."),
+    );
+}
+function setStatus(text) {
+  offline = text;
+  if ($("#offline")) $("#offline").textContent = text;
+}
+function render() {
+  const focus = page === "quiz" && active();
+  document.body.classList.toggle("focus", !!focus);
+  document.documentElement.dataset.theme = state.theme;
+  $('meta[name="theme-color"]').content =
+    state.theme === "dark" ? "#1b1b1c" : "#faf9f6";
+  $("header").innerHTML = views.header(page);
+  main.className = ["home", "stats"].includes(page) ? "wrap" : "narrow";
+  main.innerHTML =
+    page === "history"
+      ? views.result(ui.history)
+      : ["errors", "repeat"].includes(page)
+        ? views.review(page)
+        : views[page]();
+  setStatus(offline);
+}
+function go(p) {
+  page = p;
+  render();
+  scrollTo(0, 0);
+}
+function modal(html) {
+  dialog.innerHTML =
+    '<div class="close"><button aria-label="Закрыть" data-a="close">' +
+    icon("x") +
+    "</button></div>" +
+    html;
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+function launch(mode, list, limit) {
+  if (start(mode, list, limit)) go("quiz");
+}
+function updateItems() {
+  $("#items").innerHTML = views.items();
+}
+function filter(value) {
+  ui.filter = value;
+  ui.limit = 25;
+  ui.search = "";
+  go("bank");
+}
+function download() {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(state)], { type: "application/json" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "surgical72-" + model.day() + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+document.addEventListener("click", (e) => {
+  const target = e.target.closest("[data-a]");
+  if (!target || target.disabled) return;
+  const [a, k] = target.dataset.a.split(":"),
+    n = Number(k),
+    s = state.session;
+  if (dialog.open) dialog.close();
+  const list = ui.mode === "learn" ? all : keyed;
+  switch (a) {
+    case "close":
+      return;
+    case "learn":
+    case "blocks":
+    case "test":
+      ui.mode = a === "test" ? "test" : "learn";
+      return go("learn");
+    case "mode":
+      ui.mode = k;
+      return render();
+    case "theme":
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      save();
+      return render();
+    case "profile":
+      return modal(views.profileForm());
+    case "user":
+      return model.switchProfile(profiles[n]);
+    case "goal":
+      return modal(views.goalForm());
+    case "export":
+      return download();
+    case "import":
+      return $("#file").click();
+    case "reset":
+      if (
+        confirm("Удалить прогресс текущего профиля, включая все экзамены?") &&
+        model.reset()
+      )
+        go("home");
+      return;
+    case "all":
+      return launch(ui.mode, list);
+    case "new":
+      return launch(
+        ui.mode,
+        list.filter((q) => status(q.id) === "new"),
+      );
+    case "single":
+      return launch("learn", [question(n)]);
+    case "block":
+      return launch("learn", blocks[n]);
+    case "select":
+      return launch(
+        ui.mode,
+        blocks[n].filter((q) => ui.mode === "learn" || q.keys.length),
+      );
+    case "fast":
+      return launch("fast", priority(keyed), 10);
+    case "practice":
+      return launch(
+        k,
+        priority(
+          keyed.filter((q) =>
+            k === "errors" ? status(q.id) === "error" : due(q.id),
+          ),
+        ),
+      );
+    case "size":
+      ui.size = n;
+      return render();
+    case "launch":
+      return launch("exam", keyed, ui.size);
+    case "date":
+      ui.date = k;
+      return render();
+    case "history":
+      ui.history = state.exams[n];
+      return go("history");
+    case "retryCards":
+      return launch(
+        "learn",
+        s.ids.filter((id) => status(id) === "error").map(question),
+      );
+    case "retry":
+      return launch(
+        "errors",
+        (page === "history" ? ui.history : s).answers
+          .filter((a) => !a.correct)
+          .map((a) => question(a.id)),
+      );
+    case "view":
+      return modal(views.detail(question(n)));
+    case "filter":
+      return filter(k);
+    case "more":
+      ui.limit += 25;
+      return updateItems();
+    case "prev":
+      s.pos--;
+      s.reveal = s.mode === "fast";
+      save();
+      return go("quiz");
+    case "show":
+      s.reveal = true;
+      state.records[s.ids[s.pos]] = {
+        ...model.record(s.ids[s.pos]),
+        seen: true,
+      };
+      save();
+      return render();
+    case "answer":
+      model.answer(n);
+      render();
+      if ($(".paper [role=status]"))
+        $(".paper [role=status]").scrollIntoView({ block: "nearest" });
+      return;
+    case "known":
+    case "again":
+    case "next":
+      model.next(a === "known");
+      return go("quiz");
+    default:
+      go(a);
+  }
 });
-document.addEventListener('input',e=>{if(e.target.id!=='search')return;query=e.target.value;let items=Q.filter(q=>(filter==='all'||filter==='flag'&&q.flag||filter==='dup'&&q.related||filter==='missing'&&!q.keys.length)&&(!query||(''+q.id+' '+q.q+' '+q.options.join(' ')).toLowerCase().includes(query.toLowerCase())));document.getElementById('bank-list').innerHTML=items.map(item).join('');document.getElementById('bank-count').textContent=items.length+' из '+Q.length});
-document.addEventListener('change',async e=>{if(e.target.id!=='import'||!e.target.files[0])return;try{let v=JSON.parse(await e.target.files[0].text());if(v.version!==1||!v.records||typeof v.records!=='object'||!Array.isArray(v.exams))throw Error();if(!confirm('Заменить прогресс импортированной копией?'))return;st={...blank(),records:Object.fromEntries(Object.entries(v.records).filter(([id,r])=>byId.has(+id)&&r&&typeof r==='object').map(([id,r])=>[id,{seen:!!r.seen,mastered:!!r.mastered,error:!!r.error,attempts:Math.max(0,+r.attempts||0),correct:Math.max(0,+r.correct||0),wrong:Math.max(0,+r.wrong||0)}])),exams:v.exams};save();go('home')}catch{alert('Не удалось прочитать резервную копию.')}});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "search") {
+    ui.search = e.target.value;
+    ui.limit = 25;
+    updateItems();
+  }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.dataset.toggle) {
+    state[t.dataset.toggle] = t.checked;
+    save();
+  }
+  if (t.id === "filter") {
+    ui.filter = t.value;
+    ui.limit = 25;
+    updateItems();
+  }
+  if (t.id === "file" && t.files.length) {
+    try {
+      const data = model.parse(await t.files[0].text());
+      if (
+        confirm("Заменить прогресс текущего профиля данными из копии?") &&
+        save(data)
+      )
+        go("home");
+    } catch {
+      alert("Файл не распознан. Прогресс не изменён.");
+    }
+    t.value = "";
+  }
+});
+dialog.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (form.id === "profile") {
+    const name = form.elements.name.value.trim();
+    if (!name || profiles.includes(name)) return alert("Укажите новое имя.");
+    return model.switchProfile(name);
+  }
+  state.goal = Number(form.elements.goal.value);
+  save();
+  dialog.close();
+  render();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && ["home", "stats", "repeat"].includes(page)) {
+    ui.date = model.day();
+    render();
+  }
+});
 render();
